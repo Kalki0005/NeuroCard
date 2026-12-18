@@ -4,7 +4,7 @@ NeuroCard — Model Training Script
 Run AFTER generate_dataset.py.
 
 What this does:
-  1. Loads kaggle_transactions.csv  (80% of brands — training only)
+  1. Loads synthetic_train_transactions.csv  (80% of brands — training only)
   2. Loads held_out_test.csv        (20% of brands — NEVER seen during training)
   3. Trains TF-IDF (char n-gram, 2–4) + Logistic Regression on training brands
   4. Evaluates on held-out test → gives REALISTIC accuracy (~82–89%)
@@ -30,6 +30,7 @@ import numpy as np
 import joblib
 import os
 from collections import Counter
+from sklearn.base import clone
 from sklearn.pipeline import make_pipeline
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -149,11 +150,11 @@ def load_csv_data(path):
 
 def build_training_set():
     """
-    Load training data from kaggle_transactions.csv.
+    Load training data from synthetic_train_transactions.csv.
     This file contains only TRAINING brands (80% of the pool).
     """
     data = []
-    for src in ["kaggle_transactions.csv", "synthetic_transactions_full.csv"]:
+    for src in ["synthetic_train_transactions.csv", "synthetic_transactions_full.csv"]:
         loaded = load_csv_data(src)
         if len(loaded) > 100:
             data = loaded
@@ -165,6 +166,9 @@ def build_training_set():
         print("    For proper training: run  python generate_dataset.py  first.")
 
     # Merge built-in data (adds brands not already in CSV)
+    # Returned separately too: some of these brands are in the held-out test,
+    # so they must be left out of the model that gets scored.
+    csv_only = list(data)
     seen = {m for m, _ in data}
     for merchant, cat in BUILTIN_DATA:
         if merchant.upper() not in seen:
@@ -178,7 +182,7 @@ def build_training_set():
         count = dist.get(cat, 0)
         bar = "█" * min(50, count // max(1, len(data) // 500))
         print(f"      {cat:<12} {count:>7,}  {bar}")
-    return data
+    return data, csv_only
 
 
 def load_held_out_test():
@@ -202,7 +206,7 @@ def load_held_out_test():
     return data
 
 
-def train_nlp_model(train_data, held_out_data):
+def train_nlp_model(train_data, held_out_data, csv_only=None):
     """
     Train TF-IDF (char n-gram) + Logistic Regression.
 
@@ -262,7 +266,12 @@ def train_nlp_model(train_data, held_out_data):
         print(f"  These {len(set(d[0].split()[0] for d in held_out_data))}+ brand names were NEVER in the training set.")
         print(f"  The model must classify them purely from character-level patterns.\n")
 
-        y_pred = pipeline.predict(X_held)
+        # Score a copy trained WITHOUT the built-in brand list, so every test
+        # brand is genuinely unseen. The saved model still uses the full data.
+        scorer = clone(pipeline)
+        scored_on = csv_only or train_data
+        scorer.fit([d[0] for d in scored_on], [d[1] for d in scored_on])
+        y_pred = scorer.predict(X_held)
         acc = accuracy_score(y_held, y_pred)
 
         print(f"  ✦ Held-Out Accuracy : {acc:.1%}  ({int(acc * len(y_held))}/{len(y_held)} correct)")
@@ -377,7 +386,7 @@ def main():
 
     # ── 1. Load datasets ──────────────────────────────────────────────────────
     print("\n[1/4] Loading training dataset...")
-    train_data = build_training_set()
+    train_data, csv_only = build_training_set()
 
     print("\n[2/4] Loading held-out test dataset...")
     held_out_data = load_held_out_test()
@@ -393,7 +402,7 @@ def main():
 
     # ── 2. Train NLP model ────────────────────────────────────────────────────
     print("\n[3/4] Training NLP classifier (TF-IDF char n-gram + Logistic Regression)...")
-    nlp_model, label_encoder = train_nlp_model(train_data, held_out_data)
+    nlp_model, label_encoder = train_nlp_model(train_data, held_out_data, csv_only)
 
     # ── 3. Train persona clustering model ─────────────────────────────────────
     print("\n[4/4] Training persona clustering model (K-Means, k=6)...")

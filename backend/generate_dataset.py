@@ -4,7 +4,7 @@ NeuroCard — Synthetic Indian Transaction Dataset Generator
 Generates training AND held-out test data for the NLP model.
 
 KEY DESIGN: The merchant pool is split 80/20 at the SOURCE.
-  - 80% of brands  → kaggle_transactions.csv    (TRAINING data)
+  - 80% of brands  → synthetic_train_transactions.csv  (TRAINING data)
   - 20% of brands  → held_out_test.csv           (TEST data — never seen during training)
 
 This produces realistic model accuracy (82–89%) that you can defend
@@ -17,7 +17,7 @@ Run:
   python generate_dataset.py
 
 Outputs:
-  kaggle_transactions.csv          — NLP training data (~48,000 pairs)
+  synthetic_train_transactions.csv — NLP training data (~48,000 pairs)
   held_out_test.csv                — Held-out test data (~12,000 pairs, unseen brands)
   synthetic_transactions_full.csv  — Full simulation (500 users × 12 months)
 """
@@ -398,10 +398,10 @@ def main():
         print(f"  {cat:<12}  total={len(pool):>3}  train={len(tr):>3}  test={len(te):>3}")
 
     # ── Step 2: Training dataset ──────────────────────────────────────────────
-    print("\n[2/4] Generating NLP training dataset (kaggle_transactions.csv)...")
+    print("\n[2/4] Generating NLP training dataset (synthetic_train_transactions.csv)...")
     train_df = generate_nlp_dataset(train_merchants, n_samples=48000)
-    train_df.to_csv("kaggle_transactions.csv", index=False)
-    print(f"  ✓ {len(train_df):,} pairs → kaggle_transactions.csv")
+    train_df.to_csv("synthetic_train_transactions.csv", index=False)
+    print(f"  ✓ {len(train_df):,} pairs → synthetic_train_transactions.csv")
 
     # ── Step 3: Held-out test dataset ─────────────────────────────────────────
     print("\n[3/4] Generating held-out test dataset (held_out_test.csv)...")
@@ -419,7 +419,7 @@ def main():
     # ── Summary ───────────────────────────────────────────────────────────────
     print("\n" + "=" * 65)
     print("  📊 Summary")
-    print(f"  kaggle_transactions.csv          {len(train_df):>8,} rows  — training data")
+    print(f"  synthetic_train_transactions.csv {len(train_df):>8,} rows  — training data")
     print(f"  held_out_test.csv                {len(test_df):>8,} rows  — unseen brand test set")
     print(f"  synthetic_transactions_full.csv  {len(txn_df):>8,} rows  — full simulation")
     print("\n  Class distribution (training):")
